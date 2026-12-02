@@ -100,16 +100,44 @@ test('the timeline maps show the months of 2025 instead of the last 12 months', 
     })
 })
 
+test('the single period maps show December 2025, the last month with data', () => {
+    const maps = build()
+    ;['yYaagMvoVTE', 'rormF2g4e2v', 'wHCYu1P6oPZ'].forEach((sourceId) => {
+        const index = SCENARIOS.findIndex((s) => s.sourceId === sourceId)
+        const thematic = maps[index].mapViews.filter(
+            ({ layer }) => layer === 'thematic'
+        )
+        assert.ok(thematic.length, sourceId)
+        thematic.forEach((view) => {
+            const [period] = view.filters.filter((f) => f.dimension === 'pe')
+            assert.deepEqual(
+                period.items.map(({ id }) => id),
+                ['202512'],
+                sourceId
+            )
+        })
+    })
+})
+
+test('no thematic map is left on the last 12 months', () => {
+    const periods = allViews(build())
+        .filter(({ layer }) => layer === 'thematic')
+        .flatMap(({ filters }) => filters)
+        .filter((f) => f.dimension === 'pe')
+        .flatMap(({ items }) => items.map(({ id }) => id))
+    assert.ok(!periods.includes('LAST_12_MONTHS'))
+})
+
 test('maps without periods keep their period filter as saved', () => {
     const index = SCENARIOS.findIndex(
-        ({ sourceId }) => sourceId === 'yYaagMvoVTE'
+        ({ sourceId }) => sourceId === 'Xcb2gEhq9EX'
     )
     const [period] = build()[index].mapViews[0].filters.filter(
         (f) => f.dimension === 'pe'
     )
     assert.deepEqual(
         period.items.map(({ id }) => id),
-        ['LAST_12_MONTHS']
+        ['202508', '202507', '202506']
     )
 })
 

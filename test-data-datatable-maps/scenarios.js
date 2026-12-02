@@ -1,18 +1,22 @@
 // One test map per scenario, copied from a map saved by hand on
 // maps-app-43-1 while the data table was built (the "#3735 - ..." maps)
-// The 12 months of 2025: a timeline over the last 12 months empties as the
-// Sierra Leone database's data, which ends in 2025, falls out of that range
+
+// Fixed periods in place of the last 12 months, which hold less of the Sierra
+// Leone database's data, ending in December 2025, as time passes
 const MONTHS_2025 = Array.from(
     { length: 12 },
     (_, i) => `2025${String(i + 1).padStart(2, '0')}`
 )
+// The only month of the last 12 with data in December 2026, so the values stay
+const DECEMBER_2025 = ['202512']
 
 const SCENARIOS = [
     {
         sourceId: 'yYaagMvoVTE',
         name: 'Thematic layer - Single',
         description:
-            'ANC 1st visit for the last 12 months by district: value, legend, range and colour columns.',
+            'ANC 1st visit for December 2025 by district: value, legend, range and colour columns.',
+        periods: DECEMBER_2025,
     },
     {
         sourceId: 'aOJt39Bxi7o',
@@ -129,7 +133,8 @@ const SCENARIOS = [
         sourceId: 'rormF2g4e2v',
         name: 'Malaria cases (aggregated) and NDVI',
         description:
-            'Malaria case count by district and the monthly vegetation index from Earth Engine: a thematic and an Earth Engine table.',
+            'Malaria cases by district in December 2025 and the monthly vegetation index: a thematic and an Earth Engine table.',
+        periods: DECEMBER_2025,
     },
     {
         sourceId: 'Ucnjhj4nka0',
@@ -141,7 +146,8 @@ const SCENARIOS = [
         sourceId: 'wHCYu1P6oPZ',
         name: 'Thematic layers - Drill and layer order',
         description:
-            'ANC 1st visit (pink) under ANC 2nd visit (green), both filled by district: after a drill, moving a layer changes which one shows.',
+            'ANC 1st visit (pink) under 2nd visit (green) in December 2025 by district: after a drill, moving a layer changes which one shows.',
+        periods: DECEMBER_2025,
     },
     {
         sourceId: 'RQGa7Jg7gnY',

@@ -34,9 +34,12 @@ The tracked entities map also filters by enrollment date instead of last
 update: its focus areas with a geometry were last updated after the source
 map's end date, but enrolled before it.
 
-The two timeline maps show the months of 2025 instead of the last 12 months:
-the Sierra Leone database has data up to December 2025, so a timeline over
-the last 12 months shows fewer months with data as time passes.
+The thematic maps use fixed periods instead of the last 12 months: the Sierra
+Leone database has data up to December 2025, so the last 12 months hold fewer
+months with data as time passes. The two timeline maps show the months of
+2025; the other source maps on the last 12 months show December 2025, the only
+month of the last 12 with data when they were copied, so their values stay the
+same.
 
 ## Running
 
@@ -73,7 +76,7 @@ node snapshot.js
 
 | Map                                                   | Id            | Copy of       | What it shows                                                                                                                     |
 | ----------------------------------------------------- | ------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Thematic layer - Single                               | `MDfsQXA2VR1` | `yYaagMvoVTE` | ANC 1st visit for the last 12 months by district: value, legend, range and colour columns.                                        |
+| Thematic layer - Single                               | `MDfsQXA2VR1` | `yYaagMvoVTE` | ANC 1st visit for December 2025 by district: value, legend, range and colour columns.                                             |
 | Thematic layer - Timeline                             | `lNdO49lnjka` | `aOJt39Bxi7o` | ANC 1st visit as a timeline over the months of 2025: columns follow the period shown, other periods can be added as columns.      |
 | Thematic layer - Timeline (x2)                        | `zfJ6s66cOE0` | `McbOy0vTX5C` | ANC 1st and 2nd visit, both as timelines over the months of 2025: two tables, one per layer.                                      |
 | Thematic layer - Split                                | `NZHMKTQcrtP` | `Xcb2gEhq9EX` | ANC 1st visit split by June, July and August 2025: one value column per period, no legend, range or colour columns.               |
@@ -92,9 +95,9 @@ node snapshot.js
 | Events layer - ~50k - Client cluster - Age in years   | `j77wBGHG3nj` | `MspwLJoAM07` | Inpatient morbidity and mortality events over the last 10 years, styled by the integer Age in years.                              |
 | Events layer - >100k - Server cluster                 | `nFMFT9kAlD1` | `SsyMJjoX4Hi` | Malaria case registrations in Sierra Leone over the last 10 years, clustered, not styled.                                         |
 | Events layer - >100k - Client cluster - Gender        | `lfpQfKo38EA` | `JXuEP1lEhSD` | Malaria case registrations over the last 10 years, styled by the Gender option set.                                               |
-| Malaria cases (aggregated) and NDVI                   | `vj3y1JThbti` | `rormF2g4e2v` | Malaria case count by district and the monthly vegetation index from Earth Engine: a thematic and an Earth Engine table.          |
+| Malaria cases (aggregated) and NDVI                   | `vj3y1JThbti` | `rormF2g4e2v` | Malaria cases by district in December 2025 and the monthly vegetation index: a thematic and an Earth Engine table.                |
 | MCH Apgar Score (events) and Org Units                | `pbrUoNO7bY2` | `Ucnjhj4nka0` | Chiefdoms of one district and births styled by MCH Apgar Score: an organisation unit and an event table.                          |
-| Thematic layers - Drill and layer order               | `OFjbKmUcffK` | `wHCYu1P6oPZ` | ANC 1st visit (pink) under ANC 2nd visit (green), both filled by district: after a drill, moving a layer changes which one shows. |
+| Thematic layers - Drill and layer order               | `OFjbKmUcffK` | `wHCYu1P6oPZ` | ANC 1st visit (pink) under 2nd visit (green) in December 2025 by district: after a drill, moving a layer changes which one shows. |
 | Events layer - No events                              | `DS4XR7xWOt9` | `RQGa7Jg7gnY` | Child Programme births in one district in 2000, when it has none: the table shows its no-data message.                            |
 
 Event counts depend on the server's data and change with relative periods.
