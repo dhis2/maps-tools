@@ -22,17 +22,21 @@ saved on any server built from the Sierra Leone database.
 Each copy keeps the layers maps-app would save (its `validLayerProperties`),
 with three changes:
 
--   the hidden `combinedTableRef` layer and the `combined*` config keys, saved by
-    unreleased builds of the Combined data table, are dropped;
--   the `dataTableColumnConfig` config key, saved by unreleased builds that
-    stored column settings with the map, is dropped;
--   the basemap is set to OSM Light. Most source maps, saved on 2.43 by builds
-    that sent the legacy basemap JSON, store that whole JSON string as the
-    basemap id.
+- the hidden `combinedTableRef` layer and the `combined*` config keys, saved by
+  unreleased builds of the Combined data table, are dropped;
+- the `dataTableColumnConfig` config key, saved by unreleased builds that
+  stored column settings with the map, is dropped;
+- the basemap is set to OSM Light. Most source maps, saved on 2.43 by builds
+  that sent the legacy basemap JSON, store that whole JSON string as the
+  basemap id.
 
 The tracked entities map also filters by enrollment date instead of last
 update: its focus areas with a geometry were last updated after the source
 map's end date, but enrolled before it.
+
+The two timeline maps show the months of 2025 instead of the last 12 months:
+the Sierra Leone database has data up to December 2025, so a timeline over
+the last 12 months shows fewer months with data as time passes.
 
 ## Running
 
@@ -70,8 +74,8 @@ node snapshot.js
 | Map                                                   | Id            | Copy of       | What it shows                                                                                                                     |
 | ----------------------------------------------------- | ------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Thematic layer - Single                               | `MDfsQXA2VR1` | `yYaagMvoVTE` | ANC 1st visit for the last 12 months by district: value, legend, range and colour columns.                                        |
-| Thematic layer - Timeline                             | `lNdO49lnjka` | `aOJt39Bxi7o` | ANC 1st visit as a timeline over the last 12 months: columns follow the period shown, other periods can be added as columns.      |
-| Thematic layer - Timeline (x2)                        | `zfJ6s66cOE0` | `McbOy0vTX5C` | ANC 1st and 2nd visit, both as timelines: two tables, one per layer.                                                              |
+| Thematic layer - Timeline                             | `lNdO49lnjka` | `aOJt39Bxi7o` | ANC 1st visit as a timeline over the months of 2025: columns follow the period shown, other periods can be added as columns.      |
+| Thematic layer - Timeline (x2)                        | `zfJ6s66cOE0` | `McbOy0vTX5C` | ANC 1st and 2nd visit, both as timelines over the months of 2025: two tables, one per layer.                                      |
 | Thematic layer - Split                                | `NZHMKTQcrtP` | `Xcb2gEhq9EX` | ANC 1st visit split by June, July and August 2025: one value column per period, no legend, range or colour columns.               |
 | Thematic layer - Split (x2)                           | `iFaqwmHgXIu` | `jFLIzT79k0q` | ANC 1st and 2nd visit, both split by June, July and August 2025: two tables, one per layer.                                       |
 | Facilities layer - No style                           | `g4x69Sd07vx` | `Ty4iI2O3t3c` | Facilities at level 4, not styled by a group set.                                                                                 |

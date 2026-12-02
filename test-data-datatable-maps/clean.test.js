@@ -80,6 +80,39 @@ test('the tracked entities map filters by enrollment date, keeping its relations
     })
 })
 
+const MONTHS_2025 = '01 02 03 04 05 06 07 08 09 10 11 12'
+    .split(' ')
+    .map((month) => `2025${month}`)
+
+test('the timeline maps show the months of 2025 instead of the last 12 months', () => {
+    const maps = build()
+    ;['aOJt39Bxi7o', 'McbOy0vTX5C'].forEach((sourceId) => {
+        const index = SCENARIOS.findIndex((s) => s.sourceId === sourceId)
+        maps[index].mapViews.forEach((view) => {
+            const [period] = view.filters.filter((f) => f.dimension === 'pe')
+            assert.deepEqual(
+                period.items.map(({ id }) => id),
+                MONTHS_2025,
+                sourceId
+            )
+            assert.equal(view.renderingStrategy, 'TIMELINE', sourceId)
+        })
+    })
+})
+
+test('maps without periods keep their period filter as saved', () => {
+    const index = SCENARIOS.findIndex(
+        ({ sourceId }) => sourceId === 'yYaagMvoVTE'
+    )
+    const [period] = build()[index].mapViews[0].filters.filter(
+        (f) => f.dimension === 'pe'
+    )
+    assert.deepEqual(
+        period.items.map(({ id }) => id),
+        ['LAST_12_MONTHS']
+    )
+})
+
 test('maps without a scenario config keep their layer config as saved', () => {
     const index = SCENARIOS.findIndex(
         ({ sourceId }) => sourceId === 'yYaagMvoVTE'

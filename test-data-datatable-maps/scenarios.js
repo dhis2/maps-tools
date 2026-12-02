@@ -1,5 +1,12 @@
 // One test map per scenario, copied from a map saved by hand on
 // maps-app-43-1 while the data table was built (the "#3735 - ..." maps)
+// The 12 months of 2025: a timeline over the last 12 months empties as the
+// Sierra Leone database's data, which ends in 2025, falls out of that range
+const MONTHS_2025 = Array.from(
+    { length: 12 },
+    (_, i) => `2025${String(i + 1).padStart(2, '0')}`
+)
+
 const SCENARIOS = [
     {
         sourceId: 'yYaagMvoVTE',
@@ -11,13 +18,15 @@ const SCENARIOS = [
         sourceId: 'aOJt39Bxi7o',
         name: 'Thematic layer - Timeline',
         description:
-            'ANC 1st visit as a timeline over the last 12 months: columns follow the period shown, other periods can be added as columns.',
+            'ANC 1st visit as a timeline over the months of 2025: columns follow the period shown, other periods can be added as columns.',
+        periods: MONTHS_2025,
     },
     {
         sourceId: 'McbOy0vTX5C',
         name: 'Thematic layer - Timeline (x2)',
         description:
-            'ANC 1st and 2nd visit, both as timelines: two tables, one per layer.',
+            'ANC 1st and 2nd visit, both as timelines over the months of 2025: two tables, one per layer.',
+        periods: MONTHS_2025,
     },
     {
         sourceId: 'Xcb2gEhq9EX',

@@ -145,6 +145,32 @@ const cleanLayers = (mapViews, configOverrides) =>
         .filter(({ layer }) => !DROPPED_LAYERS.has(layer))
         .map((view) => cleanLayer(view, configOverrides))
 
+// Fixed periods in place of the period filter's items, as maps-app saves them
+const setPeriods = (layer, periods) => ({
+    ...layer,
+    filters: layer.filters.map((filter) =>
+        filter.dimension === 'pe'
+            ? {
+                  ...filter,
+                  items: periods.map((id) => ({
+                      dimensionItemType: 'PERIOD',
+                      id,
+                      name: id,
+                  })),
+              }
+            : filter
+    ),
+})
+
+const buildLayers = (mapViews, { layerConfig, periods }) => {
+    const layers = cleanLayers(mapViews, layerConfig)
+    return periods
+        ? layers.map((layer) =>
+              layer.layer === 'thematic' ? setPeriods(layer, periods) : layer
+          )
+        : layers
+}
+
 // Some maps saved on 2.43 carry the legacy basemap JSON as the basemap id
 const parseBasemap = ({ basemaps, basemap }) => {
     const [first] = basemaps ?? []
@@ -179,7 +205,7 @@ const buildMap = (source, scenario, { serverMinor }) => ({
     description: `${scenario.description} Copy of map ${scenario.sourceId} on maps-app-43-1, made by maps-tools test-data-datatable-maps.`,
     ...pick(['latitude', 'longitude', 'zoom'], source),
     ...getBasemapPayload(source, serverMinor),
-    mapViews: cleanLayers(source.mapViews, scenario.layerConfig),
+    mapViews: buildLayers(source.mapViews, scenario),
 })
 
 const buildMaps = (snapshot, scenarios, options) =>
