@@ -1,0 +1,30 @@
+{
+  "name": "Facility Type",
+  "organisationUnitGroups": [
+    {
+      "name": "Hospital",
+      "symbol": "05.png",
+      "id": "tDZVQ1WtwpA"
+    },
+    {
+      "name": "Clinic",
+      "symbol": "14.png",
+      "id": "RXL3lPSK8oG"
+    },
+    {
+      "name": "CHP",
+      "symbol": "08.png",
+      "id": "uYxK4wmcPqA"
+    },
+    {
+      "name": "CHC",
+      "symbol": "16.png",
+      "id": "CXw2yu5fodb"
+    },
+    {
+      "name": "MCHP",
+      "symbol": "10.png",
+      "id": "EYbopBOJWsW"
+    }
+  ]
+}
