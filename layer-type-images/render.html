@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=block">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script src="data.js"></script>
+<style>
+body { margin: 0; background: #fff; font-family: Roboto, sans-serif; }
+#root { position: relative; overflow: hidden; background: #fff; }
+.pane { position: absolute; overflow: hidden; }
+.pane > .map, .pane > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+image { image-rendering: pixelated; }
+</style></head>
+<body><div id="root"></div>
+<script>
+// Draws one layer type image: render.html?s=<scene>&w=<width>&h=<height>.
+// Tiles (256 x 256) show the same place drawn two ways, split by a diagonal; details pictures
+// (288 x 160) show three panels. No mark is cut by the frame or the diagonal.
+const Q = new URLSearchParams(location.search)
+const W = +Q.get('w') || 256
+const H = +Q.get('h') || 256
+const SCENE = Q.get('s')
+const root = document.getElementById('root')
+root.style.width = W + 'px'
+root.style.height = H + 'px'
+
+const { chiefdoms, facilities, anc } = window.DATA
+
+// Seeded, so every render draws the same made-up data
+let seed = 21453
+const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296)
+const gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-9)) * Math.cos(2 * Math.PI * rand())
+
+const rings = (g) => (g.type === 'Polygon' ? g.coordinates : g.coordinates.flat())
+const bboxOf = (feats) => {
+    const pts = feats.flatMap((f) => rings(f.geometry).flat())
+    const xs = pts.map((p) => p[0])
+    const ys = pts.map((p) => p[1])
+    return [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]]
+}
+const centroid = (f) => {
+    const ring = rings(f.geometry).sort((a, b) => b.length - a.length)[0]
+    let a = 0, x = 0, y = 0
+    for (let i = 0; i < ring.length - 1; i++) {
+        const [x0, y0] = ring[i]
+        const [x1, y1] = ring[i + 1]
+        const k = x0 * y1 - x1 * y0
+        a += k
+        x += (x0 + x1) * k
+        y += (y0 + y1) * k
+    }
+    return [x / (3 * a), y / (3 * a)]
+}
+const BO = bboxOf(chiefdoms)
+const BO_TOWN = [-11.737, 7.955]
+// A street grid in Bo town where OpenStreetMap has every building mapped
+const STREETS = [-11.7335, 7.952]
+const around = (lonlat, km) => {
+    const dlat = km / 111.32
+    const dlon = dlat / Math.cos((lonlat[1] * Math.PI) / 180)
+    return [[lonlat[0] - dlon, lonlat[1] - dlat], [lonlat[0] + dlon, lonlat[1] + dlat]]
+}
+
+// A pane: basemap plus SVG overlay. side: 'a' keeps marks above the diagonal, 'b' below it.
+const pane = (box, bounds, { padding = 6, side } = {}) => {
+    const el = document.createElement('div')
+    el.className = 'pane'
+    Object.assign(el.style, { left: box[0] + 'px', top: box[1] + 'px', width: box[2] + 'px', height: box[3] + 'px' })
+    const mapEl = document.createElement('div')
+    mapEl.className = 'map'
+    el.appendChild(mapEl)
+    root.appendChild(el)
+    // The app's OSM Light basemap, without place names
+    const map = new maplibregl.Map({
+        container: mapEl,
+        style: 'https://tiles.openfreemap.org/styles/positron',
+        bounds,
+        fitBoundsOptions: { padding },
+        attributionControl: false,
+        interactive: false,
+        fadeDuration: 0,
+        canvasContextAttributes: { preserveDrawingBuffer: true },
+    })
+    map.on('styledata', () => {
+        map.getStyle().layers.filter((l) => l.type === 'symbol').forEach((l) => map.setLayoutProperty(l.id, 'visibility', 'none'))
+    })
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('viewBox', `0 0 ${box[2]} ${box[3]}`)
+    el.appendChild(svg)
+    const w = box[2]
+    const h = box[3]
+    const p = {
+        el, map, svg, w, h, side,
+        project: (c) => { const q = map.project(c); return [q.x, q.y] },
+        // Whether a mark of radius r at x, y stays inside the frame and on its side of the diagonal
+        fits: ([x, y], r, m = 3) => {
+            if (x - r < m || y - r < m || x + r > w - m || y + r > h - m) return false
+            if (!side) return true
+            const d = (x + y - w) / Math.SQRT2
+            const gap = r + m + 1.5
+            return side === 'a' ? d < -gap : d > gap
+        },
+    }
+    p.ready = new Promise((r) => map.once('idle', r))
+    if (side === 'b') el.style.clipPath = 'polygon(100% 0, 100% 100%, 0 100%)'
+    return p
+}
+const diagonalLine = () => {
+    const line = document.createElement('div')
+    Object.assign(line.style, { position: 'absolute', inset: 0, background: 'linear-gradient(to top left, transparent calc(50% - 1px), rgba(255, 255, 255, 0.85) calc(50% - 1px), rgba(255, 255, 255, 0.85) calc(50% + 1px), transparent calc(50% + 1px))' })
+    root.appendChild(line)
+}
+const split = async (bounds, opts = {}) => {
+    const a = pane([0, 0, W, H], bounds, { ...opts, side: 'a' })
+    const b = pane([0, 0, W, H], bounds, { ...opts, side: 'b' })
+    diagonalLine()
+    await Promise.all([a.ready, b.ready])
+    return [a, b]
+}
+const strip = async (bounds, opts = {}) => {
+    const w = (W - 4) / 3
+    const perPanel = Array.isArray(bounds[0][0])
+    const ps = [0, 1, 2].map((i) => pane([i * (w + 2), 0, w, H], perPanel ? bounds[i] : bounds, { ...opts, padding: opts.paddings ? opts.paddings[i] : opts.padding }))
+    await Promise.all(ps.map((p) => p.ready))
+    return ps
+}
+
+// Greedy placement: keeps items that fit and stay minDist away from those already kept
+const place = (p, items, { r, minDist, xy = (i) => i.xy }) => {
+    const kept = []
+    items.forEach((i) => {
+        const q = xy(i)
+        const rr = typeof r === 'function' ? r(i) : r
+        if (!p.fits(q, rr)) return
+        if (kept.some((k) => Math.hypot(xy(k)[0] - q[0], xy(k)[1] - q[1]) < minDist)) return
+        kept.push(i)
+    })
+    return kept
+}
+
+// Balanced spread: n positions where a mark of radius r fits, each taking an equal share of the room
+// (Lloyd relaxation over sample points), then a jitter so it doesn't look like a grid
+const spread = (p, n, r, { jitter = 0.15, m = 3, where = () => true } = {}) => {
+    const samples = []
+    for (let y = 0; y <= p.h; y += 2) for (let x = 0; x <= p.w; x += 2) if (p.fits([x, y], r, m) && where([x, y])) samples.push([x, y])
+    let centers = Array.from({ length: n }, (_, i) => samples[Math.floor(((i + rand()) / n) * samples.length)])
+    for (let it = 0; it < 60; it++) {
+        const acc = centers.map(() => [0, 0, 0])
+        samples.forEach((s) => {
+            let best = 0
+            let bd = Infinity
+            centers.forEach((c, i) => {
+                const d = (c[0] - s[0]) ** 2 + (c[1] - s[1]) ** 2
+                if (d < bd) [bd, best] = [d, i]
+            })
+            acc[best][0] += s[0]
+            acc[best][1] += s[1]
+            acc[best][2]++
+        })
+        centers = acc.map((a, i) => (a[2] ? [a[0] / a[2], a[1] / a[2]] : centers[i]))
+    }
+    const cell = Math.sqrt((samples.length * 4) / n)
+    return centers.map((c) => {
+        for (let k = 0; k < 20; k++) {
+            const q = [c[0] + gauss() * cell * jitter, c[1] + gauss() * cell * jitter]
+            if (p.fits(q, r, m) && where(q)) return q
+        }
+        return c
+    })
+}
+
+// Whether a lon/lat point is inside a polygon geometry
+const inside = (pt, g) => rings(g).some((ring) => {
+    let k = false
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i]
+        const [xj, yj] = ring[j]
+        if (yi > pt[1] !== yj > pt[1] && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) k = !k
+    }
+    return k
+})
+const inDistrict = (p) => ([x, y]) => { const c = p.map.unproject([x, y]); return chiefdoms.some((ch) => inside([c.lng, c.lat], ch.geometry)) }
+
+// Voronoi cell of each site: the pane rectangle cut by the bisector with every other site
+const cells = (p, sites) => sites.map((s) => sites.reduce((poly, o) => {
+    if (o === s) return poly
+    const n = [o[0] - s[0], o[1] - s[1]]
+    const c = (n[0] * (o[0] + s[0])) / 2 + (n[1] * (o[1] + s[1])) / 2
+    const side = (q) => n[0] * q[0] + n[1] * q[1] - c
+    const out = []
+    poly.forEach((a, i) => {
+        const b = poly[(i + 1) % poly.length]
+        const sa = side(a)
+        const sb = side(b)
+        if (sa <= 0) out.push(a)
+        if (sa * sb < 0) { const t = sa / (sa - sb); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]) }
+    })
+    return out
+}, [[0, 0], [p.w, 0], [p.w, p.h], [0, p.h]]))
+
+// Drawing, in the app's styles
+const add = (p, html) => p.svg.insertAdjacentHTML('beforeend', html)
+const path = (p, g) => rings(g).map((r) => 'M' + r.map((c) => p.project(c).map((v) => v.toFixed(1)).join(',')).join('L') + 'Z').join('')
+const polys = (p, list, { fill = () => 'none', stroke = '#333', width = 1, opacity = 1 } = {}) =>
+    add(p, list.map((c) => `<path d="${path(p, c.geometry)}" fill="${fill(c)}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"/>`).join(''))
+const circle = (p, [x, y], r, fill, stroke = '#333', sw = 1, fo = 1) =>
+    add(p, `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="${fo}" stroke="${stroke}" stroke-width="${sw}"/>`)
+const text = (p, [x, y], t, { size = 12, weight = 400, color = '#333', halo = '#fff' } = {}) =>
+    add(p, `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-family="Roboto, sans-serif" font-size="${size}" font-weight="${weight}" fill="${color}"${halo ? ` stroke="${halo}" stroke-width="${size / 4}" stroke-linejoin="round" paint-order="stroke"` : ''}>${t}</text>`)
+const icon = (p, [x, y], file, size) =>
+    add(p, `<image href="icons/${file}" x="${Math.round(x - size / 2)}" y="${Math.round(y - size / 2)}" width="${size}" height="${size}"/>`)
+const line = (p, a, b, color, sw) => add(p, `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`)
+
+// Thematic: real ANC 1 Coverage, YlOrBr, 5 equal classes
+const YLORBR = ['#ffffd4', '#fed98e', '#fe9929', '#d95f0e', '#993404']
+const ancVals = Object.values(anc)
+const ancMin = Math.min(...ancVals)
+const ancMax = Math.max(...ancVals)
+const classOf = (v) => Math.max(0, Math.min(4, Math.floor(((v - ancMin) / (ancMax - ancMin)) * 5)))
+const ancColor = (c) => YLORBR[classOf(anc[c.id])]
+const bubbles = (p, maxR, { stroke = 1 } = {}) => {
+    const items = chiefdoms
+        .map((c) => ({ c, xy: p.project(centroid(c)), r: maxR * Math.sqrt(0.08 + (0.92 * (anc[c.id] - ancMin)) / (ancMax - ancMin)) }))
+        .filter((i) => p.fits(i.xy, i.r, 2))
+        .sort((x, y) => y.r - x.r)
+    items.forEach((i) => circle(p, i.xy, i.r, ancColor(i.c), '#333', stroke))
+}
+
+// Events: made up around the real facilities, with a made-up option set
+const QUAL = ['#1f78b4', '#ff7f00', '#33a02c', '#e31a1c']
+const EVENTS = facilities.flatMap((f) =>
+    Array.from({ length: 3 + Math.floor(rand() * 6) }, () => {
+        const r = rand()
+        return { c: [f.c[0] + gauss() * 0.022, f.c[1] + gauss() * 0.022], o: r < 0.45 ? 0 : r < 0.72 ? 1 : r < 0.9 ? 2 : 3 }
+    })
+)
+const eventPoints = (p, r, { minDist = r * 1.3 } = {}) => {
+    const items = EVENTS.map((e) => ({ ...e, xy: p.project(e.c) }))
+    place(p, items, { r: r + 1, minDist }).forEach((e) => circle(p, e.xy, r, QUAL[e.o], '#333', Math.max(0.6, r / 7)))
+}
+// maps-gl donut clusters
+const donutRadius = (n, s) => (n >= 100 ? 26 : n >= 10 ? 18 : 15) * s
+const donut = (p, [x, y], counts, s) => {
+    const total = counts.reduce((a, b) => a + b, 0)
+    const r = donutRadius(total, s)
+    const r0 = Math.round(r * 0.6 * 10) / 10
+    let offset = 0
+    let html = `<g style="filter:drop-shadow(0 0 ${1.5 * s}px #777)">`
+    counts.forEach((count, i) => {
+        if (!count) return
+        let [start, end] = [offset / total, (offset + count) / total]
+        if (end - start === 1) end -= 0.00001
+        const a0 = 2 * Math.PI * (start - 0.25)
+        const a1 = 2 * Math.PI * (end - 0.25)
+        const large = end - start > 0.5 ? 1 : 0
+        const P = (rr, a) => `${(x + rr * Math.cos(a)).toFixed(2)} ${(y + rr * Math.sin(a)).toFixed(2)}`
+        html += `<path d="M${P(r0, a0)}L${P(r, a0)}A${r} ${r} 0 ${large} 1 ${P(r, a1)}L${P(r0, a1)}A${r0} ${r0} 0 ${large} 0 ${P(r0, a0)}Z" fill="${QUAL[i]}"/>`
+        offset += count
+    })
+    html += `<circle cx="${x}" cy="${y}" r="${r0}" fill="#fff"/></g>`
+    add(p, html)
+    text(p, [x, y + 0.5], total, { size: (total >= 100 ? 17 : total >= 10 ? 16 : 15) * s * 0.92, halo: null, color: '#000' })
+}
+// Clusters events within radius px, as a client cluster would at this zoom
+const donutClusters = (p, s, radius) => {
+    const pts = EVENTS.map((e) => ({ ...e, xy: p.project(e.c) })).filter((e) => e.xy[0] > -40 && e.xy[1] > -40 && e.xy[0] < p.w + 40 && e.xy[1] < p.h + 40)
+    const used = new Set()
+    const clusters = []
+    pts.forEach((e, i) => {
+        if (used.has(i)) return
+        const members = pts.map((q, j) => [q, j]).filter(([q, j]) => !used.has(j) && Math.hypot(q.xy[0] - e.xy[0], q.xy[1] - e.xy[1]) < radius)
+        members.forEach(([, j]) => used.add(j))
+        const n = members.length
+        const counts = [0, 0, 0, 0]
+        members.forEach(([q]) => counts[q.o]++)
+        clusters.push({ n, counts, xy: [members.reduce((a, [q]) => a + q.xy[0], 0) / n, members.reduce((a, [q]) => a + q.xy[1], 0) / n] })
+    })
+    clusters.sort((a, b) => b.n - a.n)
+    const kept = []
+    clusters.forEach((c) => {
+        const r = c.n === 1 ? 6 * s : donutRadius(c.n, s)
+        if (!p.fits(c.xy, r + 2 * s)) return
+        if (kept.some((k) => Math.hypot(k.xy[0] - c.xy[0], k.xy[1] - c.xy[1]) < k.r + r + 4 * s)) return
+        kept.push({ ...c, r })
+    })
+    kept.forEach((c) => (c.n === 1 ? circle(p, c.xy, c.r, QUAL[c.counts.findIndex(Boolean)], '#333', 1) : donut(p, c.xy, c.counts, s)))
+}
+
+// Tracked entities: made-up people, each with related cases
+const TEI = '#BB0000'
+const people = (p) => Array.from({ length: 300 }, () => ({ xy: [rand() * p.w, rand() * p.h] }))
+const buffered = (p, r, bufR, { minDist = bufR * 1.7 } = {}) => {
+    const kept = place(p, people(p), { r: bufR + 1, minDist })
+    kept.forEach((t) => circle(p, t.xy, bufR, TEI, TEI, Math.max(0.8, r / 6), 0.15))
+    kept.forEach((t) => circle(p, t.xy, r, TEI, '#fff', r / 4))
+}
+const related = (p, r, rr, dist, { minDist = dist * 2.2, count = 3 } = {}) => {
+    const kept = place(p, people(p), { r: dist * 0.6, minDist })
+    const marks = kept.map((t) => t.xy)
+    kept.forEach((t) => {
+        t.cases = []
+        for (let k = 0; k < 40 && t.cases.length < count; k++) {
+            const a = rand() * 2 * Math.PI
+            const d = dist * (0.65 + rand() * 0.45)
+            const q = [t.xy[0] + d * Math.cos(a), t.xy[1] + d * Math.sin(a)]
+            if (p.fits(q, rr + 1) && marks.every((m) => Math.hypot(m[0] - q[0], m[1] - q[1]) > (r + rr) * 1.9)) {
+                t.cases.push(q)
+                marks.push(q)
+            }
+        }
+    })
+    const linked = kept.filter((t) => t.cases.length >= 2)
+    linked.forEach((t) => t.cases.forEach((q) => line(p, t.xy, q, '#0000BB', Math.max(1, r / 4.5))))
+    linked.forEach((t) => t.cases.forEach((q) => circle(p, q, rr, '#000', '#fff', rr / 3.5)))
+    linked.forEach((t) => circle(p, t.xy, r, TEI, '#fff', r / 4))
+}
+// Tile units at z14 (4096 per tile); a building with a corner on a tile edge or on the tile's
+// buffer edge was cut when the tile was made, so only part of it would be drawn
+const tileUnits = ([lon, lat]) => [((lon + 180) / 360) * 2 ** 14 * 4096, ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** 14 * 4096]
+const cut = (ring) => ring.some((c) => tileUnits(c).some((u) => {
+    const m = ((u % 4096) + 4096) % 4096
+    return [0, 64, 4032, 4096].some((e) => Math.abs(m - e) < 0.6)
+}))
+// Real building footprints from the basemap's own tiles
+const footprints = (p) => {
+    const seen = new Set()
+    return p.map.querySourceFeatures('openmaptiles', { sourceLayer: 'building' })
+        .flatMap((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []))
+        .filter((poly) => !cut(poly[0]))
+        .map((poly) => poly[0].map((c) => p.project(c)))
+        .filter((ring) => {
+            const key = ring[0].map((v) => v.toFixed(1)).join()
+            if (seen.has(key)) return false
+            seen.add(key)
+            return true
+        })
+        .map((ring) => ({ ring, xy: [ring.reduce((s, q) => s + q[0], 0) / ring.length, ring.reduce((s, q) => s + q[1], 0) / ring.length] }))
+}
+// Registered buildings (the "Building" tracked entity type has polygons): a share of the footprints
+const registered = (p, share, width) => {
+    footprints(p)
+        .filter((b) => b.ring.every((q) => p.fits(q, 0, 3)) && rand() < share)
+        .forEach((b) => add(p, `<path d="M${b.ring.map((q) => q.map((v) => v.toFixed(1)).join(',')).join('L')}Z" fill="${TEI}" fill-opacity="0.55" stroke="#333" stroke-width="${width}" stroke-linejoin="round"/>`))
+}
+// People living in buildings, each linked to cases in nearby buildings, spread around them
+const relatedAtHome = (p, r, rr, dist, n, count = 3) => {
+    const homes = footprints(p).filter((b) => p.fits(b.xy, rr + 2))
+    const used = new Set()
+    const nearest = (xy) => homes.filter((h) => !used.has(h)).sort((a, b) => Math.hypot(a.xy[0] - xy[0], a.xy[1] - xy[1]) - Math.hypot(b.xy[0] - xy[0], b.xy[1] - xy[1]))[0]
+    const people = spread(p, n, dist * 0.7).map((xy) => { const h = nearest(xy); used.add(h); return h })
+    people.forEach((t) => {
+        const angle = (h) => Math.atan2(h.xy[1] - t.xy[1], h.xy[0] - t.xy[0])
+        const near = homes.filter((h) => !used.has(h) && people.every((o) => o === t || Math.hypot(o.xy[0] - h.xy[0], o.xy[1] - h.xy[1]) > dist * 0.9))
+            .filter((h) => { const d = Math.hypot(h.xy[0] - t.xy[0], h.xy[1] - t.xy[1]); return d > dist * 0.7 && d < dist * 1.3 })
+        t.cases = []
+        for (let k = 0; k < count && near.length; k++) {
+            const pick = k === 0 ? near[Math.floor(rand() * near.length)]
+                : near.filter((h) => !used.has(h)).sort((a, b) => {
+                    const gap = (h) => Math.min(...t.cases.map((c) => { const d = Math.abs(angle(h) - angle(c)); return Math.min(d, 2 * Math.PI - d) }))
+                    return gap(b) - gap(a)
+                })[0]
+            if (!pick) break
+            used.add(pick)
+            t.cases.push(pick)
+        }
+    })
+    people.forEach((t) => t.cases.forEach((c) => line(p, t.xy, c.xy, '#0000BB', Math.max(1, r / 4.5))))
+    people.forEach((t) => t.cases.forEach((c) => circle(p, c.xy, rr, '#000', '#fff', rr / 3.5)))
+    people.forEach((t) => circle(p, t.xy, r, TEI, '#fff', r / 4))
+}
+
+// Facilities: the server's Facility Type icons (Hospital, CHC, CHP, MCHP, Clinic), at made-up places
+const ICONS = ['05.png', '16.png', '08.png', '10.png', '14.png']
+const FACILITY_BUFFER = '#95c8fb'
+const facilityIcons = (p, size, { minDist = size * 1.25 } = {}) => {
+    const candidates = Array.from({ length: 300 }, (_, i) => ({ file: ICONS[i % ICONS.length], xy: [rand() * p.w, rand() * p.h] }))
+    place(p, candidates, { r: size * 0.6, minDist }).forEach((k) => icon(p, k.xy, k.file, size))
+}
+const spreadIcons = (p, size, n) => spread(p, n, size * 0.6).forEach((xy, i) => icon(p, xy, ICONS[i % ICONS.length], size))
+// Without a group set, the app draws facilities as dark points
+const pointsWithBuffers = (p, n, { buffer, r, bufferWidth, pointWidth }) => {
+    const points = spread(p, n, buffer + 1)
+    points.forEach((xy) => circle(p, xy, buffer, FACILITY_BUFFER, FACILITY_BUFFER, bufferWidth, 0.55))
+    points.forEach((xy) => circle(p, xy, r, '#333', '#333', pointWidth))
+}
+
+// Org units: made-up "Area type" group set, in soft fills from the app's qualitative palette
+const AREA = { Urban: '#a6cee3', 'Peri-urban': '#b2df8a', Rural: '#cab2d6' }
+const areaColor = (c) => (c.name === 'Kakua' ? AREA.Urban : ['Tikonko', 'Baoma', 'Bumpe Ngao'].includes(c.name) ? AREA['Peri-urban'] : AREA.Rural)
+// Chiefdom names, largest first, skipping any that would be cut or would touch another name
+const names = (p, size, max) => {
+    const area = (c) => { const [[x0, y0], [x1, y1]] = bboxOf([c]); return (x1 - x0) * (y1 - y0) }
+    const kept = []
+    chiefdoms.slice().sort((a, b) => area(b) - area(a)).forEach((c) => {
+        if (kept.length >= max) return
+        const [x, y] = p.project(centroid(c))
+        const hw = (c.name.length * size * 0.29) + 2
+        const hh = size * 0.6
+        const corners = [[x - hw, y - hh], [x + hw, y - hh], [x - hw, y + hh], [x + hw, y + hh]]
+        if (!corners.every((q) => p.fits(q, 0, 2))) return
+        if (kept.some((k) => Math.abs(k.x - x) < k.hw + hw + 3 && Math.abs(k.y - y) < k.hh + hh + 2)) return
+        kept.push({ x, y, hw, hh })
+        text(p, [x, y], c.name, { size })
+    })
+}
+
+// One scene per image, named after its file in maps-app's public/images
+const SCENES = {
+    thematic: async () => {
+        const [a, b] = await split(BO, { padding: 10 })
+        polys(a, chiefdoms, { fill: ancColor, width: 1 })
+        // A bubble map also draws the org unit boundaries, thinner than the choropleth's
+        polys(b, chiefdoms, { width: 0.8 })
+        bubbles(b, 34, { stroke: 1.2 })
+    },
+    'thematic-details': async () => {
+        const w = (W - 4) / 3
+        const [a, b, c] = await strip(BO, { padding: 6 })
+        polys(a, chiefdoms, { fill: ancColor, width: 0.6 })
+        polys(b, chiefdoms, { width: 0.45 })
+        bubbles(b, 14, { stroke: 0.8 })
+        // Split by period: one small map per year, coverage rising year after year
+        c.el.remove()
+        const qw = (w - 2) / 2
+        const qh = (H - 2) / 2
+        const YEARS = [2022, 2023, 2024, 2025]
+        const quads = YEARS.map((_, i) => pane([2 * (w + 2) + (i % 2) * (qw + 2), Math.floor(i / 2) * (qh + 2), qw, qh], BO, { padding: { top: 14, right: 3, bottom: 8, left: 3 } }))
+        await Promise.all(quads.map((q) => q.ready))
+        quads.forEach((q, i) => {
+            polys(q, chiefdoms, { fill: (ch) => YLORBR[classOf(ancMin + (anc[ch.id] - ancMin) * [0.45, 0.7, 0.9, 1.1][i])], width: 0.35 })
+            text(q, [q.w / 2, 7], YEARS[i], { size: 8.5, weight: 500, color: '#212934' })
+            // Timeline: how far along the four years this map is
+            const x0 = 8
+            const x1 = q.w - 8
+            const y = q.h - 4
+            add(q, `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#a0adba" stroke-width="1.2" stroke-linecap="round"/>`)
+            add(q, `<line x1="${x0}" y1="${y}" x2="${x0 + ((x1 - x0) * i) / 3}" y2="${y}" stroke="#212934" stroke-width="1.6" stroke-linecap="round"/>`)
+            circle(q, [x0 + ((x1 - x0) * i) / 3, y], 2.2, '#212934', '#fff', 0.8)
+        })
+    },
+    events: async () => {
+        const [a, b] = await split(BO, { padding: 6 })
+        // Made-up villages: single events around them above, donut clusters below
+        const option = () => { const r = rand(); return r < 0.45 ? 0 : r < 0.72 ? 1 : r < 0.9 ? 2 : 3 }
+        const villages = spread(a, 5, 14)
+        const points = villages.flatMap((v) => Array.from({ length: 4 + Math.floor(rand() * 5) }, () => ({ xy: [v[0] + gauss() * 11, v[1] + gauss() * 11], o: option() })))
+        place(a, points, { r: 9, minDist: 10 }).forEach((e) => circle(a, e.xy, 8, QUAL[e.o], '#333', 1.1))
+        // Each cluster mixes the options in slightly different shares
+        const mix = (n) => {
+            const w = [0.45, 0.27, 0.18, 0.1].map((x) => x * (0.7 + rand() * 0.6))
+            const sum = w.reduce((s, x) => s + x, 0)
+            const counts = w.map((x) => Math.max(n >= 3 ? 1 : 0, Math.round((n * x) / sum)))
+            counts[0] += n - counts.reduce((s, x) => s + x, 0)
+            return counts
+        }
+        const sizes = [63, 9, 28]
+        spread(b, sizes.length, donutRadius(63, 1.5) + 3).forEach((xy, i) => donut(b, xy, mix(sizes[i]), 1.5))
+    },
+    'events-details': async () => {
+        const [a, b, c] = await strip(around(BO_TOWN, 17), { padding: 0 })
+        eventPoints(a, 3.5, { minDist: 4.5 })
+        donutClusters(b, 0.72, 30)
+        const kept = place(c, EVENTS.map((e) => ({ xy: c.project(e.c) })), { r: 12, minDist: 19 })
+        kept.forEach((e) => circle(c, e.xy, 11, '#333', '#333', 0.6, 0.12))
+        kept.forEach((e) => circle(c, e.xy, 3.5, '#333', '#fff', 0.8))
+    },
+    trackedentities: async () => {
+        const [a, b] = await split(around(STREETS, 0.15), { padding: 0 })
+        registered(a, 0.45, 1)
+        relatedAtHome(b, 7, 4.5, 40, 3)
+    },
+    'trackedentities-details': async () => {
+        const town = around(BO_TOWN, 20)
+        const [a, b, c] = await strip([town, town, around(STREETS, 0.12)], { padding: 0 })
+        buffered(a, 4, 13, { minDist: 22 })
+        related(b, 4, 2.8, 22, { minDist: 46 })
+        registered(c, 0.45, 0.8)
+    },
+    facilities: async () => {
+        const [a, b] = await split(BO, { padding: 6 })
+        spreadIcons(a, 40, 5)
+        pointsWithBuffers(b, 4, { buffer: 28, r: 7, bufferWidth: 2, pointWidth: 1 })
+    },
+    'facilities-details': async () => {
+        const town = around(BO_TOWN, 20)
+        const [a, b, c] = await strip([town, town, BO], { paddings: [0, 0, 6] })
+        facilityIcons(a, 16, { minDist: 21 })
+        pointsWithBuffers(b, 7, { buffer: 14, r: 3.5, bufferWidth: 1, pointWidth: 0.6 })
+        // Catchment areas: one area around each facility, cut to the district outline
+        const sites = spread(c, 7, 9, { jitter: 0.25, where: inDistrict(c) })
+        add(c, `<clipPath id="district"><path d="${chiefdoms.map((ch) => path(c, ch.geometry)).join('')}"/></clipPath>`)
+        const poly = (q) => 'M' + q.map((v) => v.map((n) => n.toFixed(1)).join(',')).join('L') + 'Z'
+        add(c, `<g clip-path="url(#district)">${cells(c, sites).map((q) => `<path d="${poly(q)}" fill="${FACILITY_BUFFER}" fill-opacity="0.5" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>`).join('')}</g>`)
+        sites.forEach((xy, i) => icon(c, xy, ICONS[(i + 3) % ICONS.length], 16))
+    },
+    orgunits: async () => {
+        const [a, b] = await split(BO, { padding: 10 })
+        polys(a, chiefdoms, { width: 2 })
+        names(a, 13, 3)
+        polys(b, chiefdoms, { fill: areaColor, width: 2 })
+    },
+    'orgunits-details': async () => {
+        const [a, b, c] = await strip(BO, { padding: 6 })
+        polys(a, chiefdoms, { width: 0.8 })
+        names(a, 8.5, 4)
+        polys(b, chiefdoms, { fill: areaColor, width: 0.8 })
+        polys(c, chiefdoms, { width: 0.8 })
+        // Only facilities inside their chiefdom's boundary, so the two levels nest
+        const nested = facilities.filter((f) => chiefdoms.some((ch) => ch.id === f.parent && inside(f.c, ch.geometry)))
+        place(c, nested.map((f) => ({ xy: c.project(f.c) })), { r: 3, minDist: 5.5 }).forEach((f) => circle(c, f.xy, 2.3, 'none', '#333', 0.8))
+    },
+}
+
+SCENES[SCENE]()
+    .then(() => document.fonts.ready)
+    .then(() => (window.ready = true))
+    .catch((e) => {
+        document.title = 'ERROR ' + e.message
+        window.ready = true
+    })
+</script></body></html>
