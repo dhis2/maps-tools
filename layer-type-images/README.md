@@ -14,8 +14,9 @@ Chrome, no dependencies, no install step.
 
 ## What the images show
 
-Tiles show the same place drawn two ways, split by a diagonal. Details
-pictures show three panels.
+Tiles show one place drawn two ways, one at the top left and one at the
+bottom right. On the Thematic and Org units tiles, each chiefdom is drawn
+whole in one of the two ways. Details pictures show three panels.
 
 | Layer type       | Tile                              | Details                                             |
 | ---------------- | --------------------------------- | --------------------------------------------------- |

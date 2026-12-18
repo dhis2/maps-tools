@@ -14,7 +14,7 @@ image { image-rendering: pixelated; }
 <body><div id="root"></div>
 <script>
 // Draws one layer type image: render.html?s=<scene>&w=<width>&h=<height>.
-// Tiles (256 x 256) show the same place drawn two ways, split by a diagonal; details pictures
+// Tiles (256 x 256) show one place drawn two ways, top left and bottom right; details pictures
 // (288 x 160) show three panels. No mark is cut by the frame or the diagonal.
 const Q = new URLSearchParams(location.search)
 const W = +Q.get('w') || 256
@@ -105,17 +105,19 @@ const pane = (box, bounds, { padding = 6, side } = {}) => {
     if (side === 'b') el.style.clipPath = 'polygon(100% 0, 100% 100%, 0 100%)'
     return p
 }
-const diagonalLine = () => {
-    const line = document.createElement('div')
-    Object.assign(line.style, { position: 'absolute', inset: 0, background: 'linear-gradient(to top left, transparent calc(50% - 1px), rgba(255, 255, 255, 0.85) calc(50% - 1px), rgba(255, 255, 255, 0.85) calc(50% + 1px), transparent calc(50% + 1px))' })
-    root.appendChild(line)
-}
 const split = async (bounds, opts = {}) => {
     const a = pane([0, 0, W, H], bounds, { ...opts, side: 'a' })
     const b = pane([0, 0, W, H], bounds, { ...opts, side: 'b' })
-    diagonalLine()
     await Promise.all([a.ready, b.ready])
     return [a, b]
+}
+// One map with whole chiefdoms in two groups: the first ones from the top left, and the others
+const twoGroups = async (bounds, { first = Math.floor(chiefdoms.length / 2), ...opts } = {}) => {
+    const p = pane([0, 0, W, H], bounds, opts)
+    await p.ready
+    const along = (c) => { const [x, y] = p.project(centroid(c)); return x + y }
+    const sorted = chiefdoms.slice().sort((a, b) => along(a) - along(b))
+    return [p, sorted.slice(0, first), sorted.slice(first)]
 }
 const strip = async (bounds, opts = {}) => {
     const w = (W - 4) / 3
@@ -218,8 +220,8 @@ const ancMin = Math.min(...ancVals)
 const ancMax = Math.max(...ancVals)
 const classOf = (v) => Math.max(0, Math.min(4, Math.floor(((v - ancMin) / (ancMax - ancMin)) * 5)))
 const ancColor = (c) => YLORBR[classOf(anc[c.id])]
-const bubbles = (p, maxR, { stroke = 1 } = {}) => {
-    const items = chiefdoms
+const bubbles = (p, maxR, { stroke = 1, list = chiefdoms } = {}) => {
+    const items = list
         .map((c) => ({ c, xy: p.project(centroid(c)), r: maxR * Math.sqrt(0.08 + (0.92 * (anc[c.id] - ancMin)) / (ancMax - ancMin)) }))
         .filter((i) => p.fits(i.xy, i.r, 2))
         .sort((x, y) => y.r - x.r)
@@ -387,6 +389,38 @@ const pointsWithBuffers = (p, n, { buffer, r, bufferWidth, pointWidth }) => {
 // Org units: made-up "Area type" group set, in soft fills from the app's qualitative palette
 const AREA = { Urban: '#a6cee3', 'Peri-urban': '#b2df8a', Rural: '#cab2d6' }
 const areaColor = (c) => (c.name === 'Kakua' ? AREA.Urban : ['Tikonko', 'Baoma', 'Bumpe Ngao'].includes(c.name) ? AREA['Peri-urban'] : AREA.Rural)
+// The point of a chiefdom farthest from its boundary, where its name has the most room
+const labelPoint = (p, c) => {
+    const ring = rings(c.geometry).sort((a, b) => b.length - a.length)[0].map((q) => p.project(q))
+    const edgeDist = ([x, y]) => Math.min(...ring.slice(1).map((b, i) => {
+        const a = ring[i]
+        const dx = b[0] - a[0]
+        const dy = b[1] - a[1]
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+        return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy)
+    }))
+    const inRing = ([x, y]) => {
+        let k = false
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const [xi, yi] = ring[i]
+            const [xj, yj] = ring[j]
+            if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) k = !k
+        }
+        return k
+    }
+    let best = p.project(centroid(c))
+    let bestD = -1
+    const xs = ring.map((q) => q[0])
+    const ys = ring.map((q) => q[1])
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += 2) {
+        for (let x = Math.min(...xs); x <= Math.max(...xs); x += 2) {
+            if (!inRing([x, y])) continue
+            const d = edgeDist([x, y])
+            if (d > bestD) [best, bestD] = [[x, y], d]
+        }
+    }
+    return best
+}
 // Chiefdom names, largest first, skipping any that would be cut or would touch another name
 const names = (p, size, max) => {
     const area = (c) => { const [[x0, y0], [x1, y1]] = bboxOf([c]); return (x1 - x0) * (y1 - y0) }
@@ -407,11 +441,11 @@ const names = (p, size, max) => {
 // One scene per image, named after its file in maps-app's public/images
 const SCENES = {
     thematic: async () => {
-        const [a, b] = await split(BO, { padding: 10 })
-        polys(a, chiefdoms, { fill: ancColor, width: 1 })
+        const [p, choropleth, bubbled] = await twoGroups(BO, { padding: 10 })
+        polys(p, choropleth, { fill: ancColor, width: 1 })
         // A bubble map also draws the org unit boundaries, thinner than the choropleth's
-        polys(b, chiefdoms, { width: 0.8 })
-        bubbles(b, 34, { stroke: 1.2 })
+        polys(p, bubbled, { width: 0.8 })
+        bubbles(p, 26, { stroke: 1.2, list: bubbled })
     },
     'thematic-details': async () => {
         const w = (W - 4) / 3
@@ -494,10 +528,11 @@ const SCENES = {
         sites.forEach((xy, i) => icon(c, xy, ICONS[(i + 3) % ICONS.length], 16))
     },
     orgunits: async () => {
-        const [a, b] = await split(BO, { padding: 10 })
-        polys(a, chiefdoms, { width: 2 })
-        names(a, 13, 3)
-        polys(b, chiefdoms, { fill: areaColor, width: 2 })
+        // Kakua, the only urban chiefdom, stays coloured so all three area types show
+        const [p, named, coloured] = await twoGroups(BO, { padding: 10, first: 6 })
+        polys(p, coloured, { fill: areaColor, width: 2 })
+        polys(p, named, { width: 2 })
+        named.forEach((c) => text(p, labelPoint(p, c), c.name, { size: 9.5 }))
     },
     'orgunits-details': async () => {
         const [a, b, c] = await strip(BO, { padding: 6 })
