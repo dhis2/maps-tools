@@ -55,13 +55,13 @@ node --experimental-websocket shot.js images
   (maps-app-43-1 by default), account from `DHIS2_USERNAME` and
   `DHIS2_PASSWORD` (admin and district by default).
 - `shot.js images` writes the ten images to `out/images` at twice their CSS
-  size (512 × 512 tiles, 576 × 320 details), as maps-app uses them. Name
+  size (512 × 512 tiles, 640 × 328 details), as maps-app uses them. Name
   scenes to render only those (`shot.js images thematic events-details`),
   and change the scale or folder with `--scale=4` and `--out=<folder>`.
 - Chrome is `google-chrome`, or the `CHROME` variable. It runs headless on
   port 9334 with its profile in `.chrome/`, and draws the basemap through
   SwiftShader, so no GPU is needed.
-- Open `render.html?s=<scene>&w=256&h=256` (details: `w=288&h=160`) in Chrome
+- Open `render.html?s=<scene>&w=256&h=256` (details: `w=320&h=164`) in Chrome
   to see one scene while changing it.
 
 Then copy the images to maps-app:

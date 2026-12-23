@@ -11,7 +11,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const TILE = [256, 256]
-const DETAILS = [288, 160]
+const DETAILS = [320, 164]
 const TYPES = [
     'thematic',
     'events',
