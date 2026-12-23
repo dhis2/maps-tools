@@ -1,0 +1,255 @@
+{
+  "headers": [
+    {
+      "name": "dx",
+      "column": "Data",
+      "valueType": "TEXT",
+      "type": "java.lang.String",
+      "hidden": false,
+      "meta": true
+    },
+    {
+      "name": "ou",
+      "column": "Organisation unit",
+      "valueType": "TEXT",
+      "type": "java.lang.String",
+      "hidden": false,
+      "meta": true
+    },
+    {
+      "name": "value",
+      "column": "Value",
+      "valueType": "NUMBER",
+      "type": "java.lang.Double",
+      "hidden": false,
+      "meta": false
+    }
+  ],
+  "metaData": {
+    "items": {
+      "202512": {
+        "name": "December 2025"
+      },
+      "202601": {
+        "name": "January 2026"
+      },
+      "202602": {
+        "name": "February 2026"
+      },
+      "202603": {
+        "name": "March 2026"
+      },
+      "202604": {
+        "name": "April 2026"
+      },
+      "202605": {
+        "name": "May 2026"
+      },
+      "202606": {
+        "name": "June 2026"
+      },
+      "202607": {
+        "name": "July 2026"
+      },
+      "202608": {
+        "name": "August 2026"
+      },
+      "202609": {
+        "name": "September 2026"
+      },
+      "202610": {
+        "name": "October 2026"
+      },
+      "202611": {
+        "name": "November 2026"
+      },
+      "sxRd2XOzFbz": {
+        "name": "Tikonko"
+      },
+      "O6uvpzGd5pu": {
+        "uid": "O6uvpzGd5pu",
+        "code": "OU_264",
+        "name": "Bo"
+      },
+      "U6Kr7Gtpidn": {
+        "name": "Kakua"
+      },
+      "LAST_12_MONTHS": {
+        "name": "Last 12 months"
+      },
+      "zFDYIgyGmXG": {
+        "name": "Bargbo"
+      },
+      "dx": {
+        "name": "Data"
+      },
+      "Uvn6LCg7dVU": {
+        "name": "ANC 1 Coverage"
+      },
+      "vWbkYPRmKyS": {
+        "name": "Baoma"
+      },
+      "dGheVylzol6": {
+        "name": "Bargbe"
+      },
+      "kU8vhUkAGaT": {
+        "name": "Lugbu"
+      },
+      "npWGUj37qDe": {
+        "name": "Valunia"
+      },
+      "KctpIIucige": {
+        "name": "Selenga"
+      },
+      "YmmeuGbqOwR": {
+        "name": "Gbo"
+      },
+      "daJPPxtIrQn": {
+        "name": "Jaiama Bongor"
+      },
+      "tTUf91fCytl": {
+        "uid": "tTUf91fCytl",
+        "name": "Chiefdom"
+      },
+      "ou": {
+        "name": "Organisation unit"
+      },
+      "YuQRtpLP10I": {
+        "name": "Badjia"
+      },
+      "I4jWcnFmgEC": {
+        "name": "Niawa Lenga"
+      },
+      "BGGmAwx33dj": {
+        "name": "Bumpe Ngao"
+      },
+      "pe": {
+        "name": "Period"
+      },
+      "ARZ4y5i4reU": {
+        "name": "Wonde"
+      },
+      "JdhagCUEMbj": {
+        "name": "Komboya"
+      }
+    },
+    "dimensions": {
+      "dx": [
+        "Uvn6LCg7dVU"
+      ],
+      "pe": [
+        "202512",
+        "202601",
+        "202602",
+        "202603",
+        "202604",
+        "202605",
+        "202606",
+        "202607",
+        "202608",
+        "202609",
+        "202610",
+        "202611"
+      ],
+      "ou": [
+        "YuQRtpLP10I",
+        "vWbkYPRmKyS",
+        "dGheVylzol6",
+        "zFDYIgyGmXG",
+        "BGGmAwx33dj",
+        "YmmeuGbqOwR",
+        "daJPPxtIrQn",
+        "U6Kr7Gtpidn",
+        "JdhagCUEMbj",
+        "kU8vhUkAGaT",
+        "I4jWcnFmgEC",
+        "KctpIIucige",
+        "sxRd2XOzFbz",
+        "npWGUj37qDe",
+        "ARZ4y5i4reU"
+      ],
+      "co": []
+    }
+  },
+  "rowContext": {},
+  "width": 3,
+  "rows": [
+    [
+      "Uvn6LCg7dVU",
+      "YuQRtpLP10I",
+      "20.72"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "vWbkYPRmKyS",
+      "27.09"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "dGheVylzol6",
+      "17.54"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "zFDYIgyGmXG",
+      "22.86"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "BGGmAwx33dj",
+      "16.37"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "YmmeuGbqOwR",
+      "37.88"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "daJPPxtIrQn",
+      "10.61"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "U6Kr7Gtpidn",
+      "13.99"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "JdhagCUEMbj",
+      "19.75"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "kU8vhUkAGaT",
+      "15.43"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "I4jWcnFmgEC",
+      "25.47"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "KctpIIucige",
+      "7.91"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "sxRd2XOzFbz",
+      "23.67"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "npWGUj37qDe",
+      "11.77"
+    ],
+    [
+      "Uvn6LCg7dVU",
+      "ARZ4y5i4reU",
+      "14.86"
+    ]
+  ],
+  "headerWidth": 3,
+  "height": 15
+}
